@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaSense - Water Quality Analysis Dashboard</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(135deg, #001122 0%, #002244 100%); /* Deep Navy Blue */
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+        #background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        header {
+            text-align: center;
+            padding: 40px 0;
+        }
+        header h1 {
+            font-size: 3em;
+            margin: 0;
+            color: #00ffff; /* Neon Cyan */
+        }
+        header p {
+            font-size: 1.2em;
+            margin: 10px 0;
+        }
+        .dashboard {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-around;
+            align-items: center;
+            position: relative;
+        }
+        .stage {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            padding: 30px;
+            margin: 20px;
+            width: 300px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            position: relative;
+        }
+        .stage h3 {
+            margin-top: 0;
+            color: #00ffff; /* Neon Cyan */
+            font-size: 1.5em;
+        }
+        .stage input {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: none;
+            border-radius: 5px;
+            background: rgba(0, 255, 255, 0.2); /* Neon Cyan tint */
+            color: #ffffff;
+            font-size: 1em;
+        }
+        .stage input::placeholder {
+            color: rgba(255, 255, 255, 0.7);
+        }
+        .output {
+            font-size: 1.2em;
+            margin: 20px 0;
+            padding: 15px;
+            background: rgba(0, 255, 0, 0.2); /* Bright Green tint */
+            border-radius: 5px;
+            text-align: center;
+        }
+        .final-output {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #00ff00; /* Bright Green */
+            background: rgba(0, 255, 0, 0.3);
+            padding: 20px;
+            border-radius: 10px;
+            text-align: center;
+            margin: 20px 0;
+        }
+        .formula {
+            font-size: 0.9em;
+            color: rgba(255, 255, 255, 0.8);
+            margin: 10px 0;
+        }
+        /* Data Flow Arrows */
+        .arrow {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 2em;
+            color: #00ffff;
+            z-index: 1;
+        }
+        .arrow1 { right: -50px; }
+        .arrow2 { right: -50px; }
+        .arrow3 { right: -50px; }
+        /* Responsive */
+        @media (max-width: 768px) {
+            .stage {
+                width: 100%;
+                margin: 10px 0;
+            }
+            .arrow { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="background"></canvas>
+    <header>
+        <div class="container">
+            <h1>AquaSense</h1>
+            <p>Professional Water Quality Analysis Dashboard</p>
+        </div>
+    </header>
+    <div class="container">
+        <div class="dashboard">
+            <div class="stage" id="stage1">
+                <h3>Stage 1: Thermal Sensing</h3>
+                <label>Sensor Voltage (V) (0-12):</label>
+                <input type="number" id="voltage" min="0.01" max="11.99" step="0.01" placeholder="e.g., 5.0">
+                <div class="formula">Formula: 1 / (273.15 + x) = (1 / 298.15) + (1 / 3950) * ln(V / (12 - V))</div>
+                <div class="output" id="tempOutput">Temperature (°C): --</div>
+                <div class="arrow arrow1">→</div>
+            </div>
+            <div class="stage" id="stage2">
+                <h3>Stage 2: Conductivity Sensing</h3>
+                <label>Cell Voltage (Vc):</label>
+                <input type="number" id="vc" step="0.01" placeholder="e.g., 1.0">
+                <label>Current (i):</label>
+                <input type="number" id="current" step="0.01" placeholder="e.g., 0.1">
+                <div class="formula">Formula: ec = 23.7 / (Vc / i)</div>
+                <div class="output" id="ecOutput">Raw EC (mS/cm): --</div>
+                <div class="arrow arrow2">→</div>
+            </div>
+            <div class="stage" id="stage3">
+                <h3>Stage 3: Temperature Compensation</h3>
+                <div class="formula">Formula: ec(25) = ec / (1 + 0.02 * (x - 25))</div>
+                <div class="output" id="stdEcOutput">Standardized EC @ 25°C: --</div>
+                <div class="arrow arrow3">→</div>
+            </div>
+            <div class="stage" id="stage4">
+                <h3>Stage 4: Final Quality Metric</h3>
+                <div class="formula">Formula: TDS = ec(25) * 0.5</div>
+                <div class="final-output" id="tdsOutput">TDS (ppm): --</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Animated Background: Floating Bubbles (Water Molecules)
+        const canvas = document.getElementById('background');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let bubbles = [];
+        const numBubbles = 50;
+
+        class Bubble {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.vx = (Math.random() - 0.5) * 0.5; // Slow movement
+                this.vy = (Math.random() - 0.5) * 0.5;
+                this.radius = Math.random() * 20 + 5; // Varying sizes
+                this.color = Math.random() > 0.5 ? 'rgba(0, 212, 255, 0.3)' : 'rgba(0, 136, 204, 0.3)'; // Cyan and blue
+                this.opacity = Math.random() * 0.5 + 0.2;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                if (this.x < -this.radius) this.x = canvas.width + this.radius;
+                if (this.x > canvas.width + this.radius) this.x = -this.radius;
+                if (this.y < -this.radius) this.y = canvas.height + this.radius;
+                if (this.y > canvas.height + this.radius) this.y = -this.radius;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.globalAlpha = this.opacity;
+                ctx.fill();
+                ctx.globalAlpha = 1; // Reset alpha
+            }
+        }
+
+        for (let i = 0; i < numBubbles; i++) {
+            bubbles.push(new Bubble());
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            bubbles.forEach(b => {
+                b.update();
+                b.draw();
+            });
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // Reactive system: Update on input change
+        document.getElementById('voltage').addEventListener('input', updateCalculations);
+        document.getElementById('vc').addEventListener('input', updateCalculations);
+        document.getElementById('current').addEventListener('input', updateCalculations);
+
+        function updateCalculations() {
+            // Stage 1: Temperature
+            const V = parseFloat(document.getElementById('voltage').value);
+            let temp = '--';
+            if (!isNaN(V) && V > 0 && V < 12) {
+                const A = (1 / 298.15) + (1 / 3950) * Math.log(V / (12 - V));
+                temp = ((1 / A) - 273.15).toFixed(2);
+            }
+            document.getElementById('tempOutput').textContent = `Temperature (°C): ${temp}`;
+
+            // Stage 2: Raw EC
+            const Vc = parseFloat(document.getElementById('vc').value);
+            const i = parseFloat(document.getElementById('current').value);
+            let ec = '--';
+            if (!isNaN(Vc) && !isNaN(i) && i !== 0) {
+                const ratio = Vc / i;
+                if (ratio !== 0) {
+                    ec = (23.7 / ratio).toFixed(2);
+                }
+            }
+            document.getElementById('ecOutput').textContent = `Raw EC (mS/cm): ${ec}`;
+
+            // Stage 3: Standardized EC
+            let stdEc = '--';
+            if (temp !== '--' && ec !== '--') {
+                const x = parseFloat(temp);
+                const ecVal = parseFloat(ec);
+                const denominator = 1 + 0.02 * (x - 25);
+                if (denominator !== 0) {
+                    stdEc = (ecVal / denominator).toFixed(2);
+                }
+            }
+            document.getElementById('stdEcOutput').textContent = `Standardized EC @ 25°C: ${stdEc}`;
+
+            // Stage 4: TDS with high precision
+            let tds = '--';
+            if (stdEc !== '--') {
+                const stdEcVal = parseFloat(stdEc);
+                tds = (stdEcVal * 0.5).toFixed(10);
+            }
+            document.getElementById('tdsOutput').textContent = `TDS (ppm): ${tds}`;
+        }
+    </script>
+</body>
+</html>
